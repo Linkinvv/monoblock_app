@@ -1,13 +1,6 @@
 import 'dart:typed_data';
 import 'dart:convert';
 
-/// Отпечаток ключа сети моноблока (запись 0x2c0a).
-///
-/// Порт из node_fp.py + lkds_drv_key.py (C:\neiro\shifr). Формула:
-///   отпечаток[0..7] = pack6_lsb( idea_encrypt_block( пароль[:8] cp1251, pad 0 ) )[:8]
-///   9-й байт = 0x0F; «нет» (пустой) = 3F*8 + 0F.
-/// IDEA-ключ фиксированный BD69B53D83934AACBCD9C31C12B5AA68.
-
 const _IDEA_KEY = <int>[
   0xBD, 0x69, 0xB5, 0x3D, 0x83, 0x93, 0x4A, 0xAC,
   0xBC, 0xD9, 0xC3, 0x1C, 0x12, 0xB5, 0xAA, 0x68,
