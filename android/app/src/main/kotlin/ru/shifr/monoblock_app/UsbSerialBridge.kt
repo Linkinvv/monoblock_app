@@ -353,7 +353,7 @@ class UsbSerialBridge(
         } else if (device.vendorId == 0x067B) {
             // Prolific PL2303 — не CDC, vendor-specific протокол.
             logInfo("openDevice: initPl2303 baud=$baud pid=$pid")
-            if (!initPl2303(connection, baud, legacy = device.productId == 0x2303)) {
+            if (!initPl2303(connection, baud, legacy = device.productId == 0x2303, ein = ein, eout = eout)) {
                 logInfo("UsbBridge: PL2303 init FAILED for baud=$baud")
                 connection.close()
                 return false
@@ -451,6 +451,8 @@ class UsbSerialBridge(
         connection: UsbDeviceConnection,
         baud: Int,
         legacy: Boolean,
+        ein: UsbEndpoint? = null,
+        eout: UsbEndpoint? = null,
     ): Boolean {
         if (legacy) {
             var ok = true
@@ -480,6 +482,13 @@ class UsbSerialBridge(
             // pl2303_open: сброс конвейеров данных (reg 8,9 = 0)
             vw(0x01, 8, 0)
             vw(0x01, 9, 0)
+            // pl2303_open для legacy дополнительно сбрасывает HALT на обоих
+            // конвейерах (usb_clear_halt read/write urbs). Без этого data-эпи
+            // могут остаться в состоянии STALL — TX уходит, а ответа с моноблока
+            // не приходит. Используем CLEAR_FEATURE (bRequest 0x01=ENDPOINT_HALT)
+            // вместо clearHalt() — тот требует API 29, а наш minSdk 24.
+            ein?.let { connection.controlTransfer(0x02, 0x01, it.address, 0, null, 0, 2000) }
+            eout?.let { connection.controlTransfer(0x02, 0x01, it.address, 0, null, 0, 2000) }
             // Скорость 8N1 — как SET_LINE_CODING: baud LE + стоп + паритет + дата-биты.
             val line = ByteArray(7)
             line[0] = (baud and 0xFF).toByte()
