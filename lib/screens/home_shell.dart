@@ -39,7 +39,11 @@ class _HomeShellState extends State<HomeShell> {
   void _disconnect() {
     final c = widget.controller;
     c.clearFields(); // очистить все поля формы
-    c.device.close().catchError((_) {});
+    // Корректно освободить устройство: закрыть транспорт и отписаться/закрыть
+    // стрим. Если звать только close(), старый MonoblockDevice продолжит слушать
+    // общий _data (broadcast) и конфликтовать со следующим подключением —
+    // из-за этого после «Отключиться → подключиться заново» не читалась запись.
+    c.device.dispose();
     // Вернуться к самому первому экрану (PortScreen с выбором USB), даже если
     // между ним и HomeShell есть промежуточные маршруты.
     if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);

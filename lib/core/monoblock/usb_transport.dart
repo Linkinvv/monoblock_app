@@ -103,6 +103,13 @@ class UsbTransport implements MonoblockTransport {
     } catch (_) {}
   }
 
+  /// Добавить строку в общий буфер лога моста (для кнопки «Отправить лог»).
+  Future<void> dartLog(String msg) async {
+    try {
+      await _ch.invokeMethod('dartLog', {'msg': msg});
+    } catch (_) {}
+  }
+
   @override
   Future<bool> open(String name, {int baud = 9600}) async {
     try {

@@ -200,6 +200,12 @@ class UsbSerialBridge(
                 result.success(openDevice(d, call.argument<Int>("baud") ?: 9600))
             }
             "getLog" -> result.success(BridgeLog.snapshot())
+            "dartLog" -> {
+                // Лог-строка из Dart (диагностика чтения), попадает в общий буфер.
+                val msg = call.argument<String>("msg") ?: ""
+                if (msg.isNotEmpty()) BridgeLog.add("${String.format("%tT", System.currentTimeMillis())} $msg")
+                result.success(true)
+            }
             "shareLog" -> {
                 shareText("Лог моноблока", BridgeLog.snapshot())
                 result.success(true)
@@ -372,9 +378,10 @@ class UsbSerialBridge(
         epIn = ein
         epOut = eout
         openName = device.deviceName
-        // Для проблемных PL2303 (2303) включаем подробный лог обмена TX/RX,
-        // чтобы по adb logcat -s UsbBridge понять, доходит ли что-то с моноблока.
-        if (device.vendorId == 0x067B && device.productId == 0x2303) verbose.set(true)
+        // Для проблемных PL2303 (2303 и 23A3) включаем подробный лог обмена TX/RX,
+        // чтобы по кнопке «Отправить лог» понять, уходит ли запрос чтения и
+        // что возвращает моноблок через переходник.
+        if (device.vendorId == 0x067B) verbose.set(true)
         startReader()
         emit(mapOf("type" to "opened", "name" to device.deviceName, "baud" to baud))
         return true

@@ -5,6 +5,7 @@ import 'protocol.dart';
 import 'session.dart';
 import 'transport.dart';
 import 'key_fp.dart';
+import 'usb_transport.dart';
 
 /// РЎРµС‚РµРІР°СЏ РєРѕРЅС„РёРіСѓСЂР°С†РёСЏ РјРѕРЅРѕР±Р»РѕРєР° (РґРµРєРѕСЂРёСЂРѕРІР°РЅРЅР°СЏ Р·Р°РїРёСЃСЊ 0x00:0x02).
 class NetworkConfig {
@@ -183,29 +184,21 @@ int? um;
       transport.write(makeAck(f[1], f[2]));
     });
 transport.write(catalogRequest);
-    if (bleMode) {
-      // По BLE через шлюз каталог фрагментируется на несколько notify — ждём
-      // дольше и до двух «молчаний», как в KLSH proj 2 (там до 3×800 мс).
-      var got = false;
-      for (var a = 0; a < 2 && !got; a++) {
-        await Future.delayed(const Duration(milliseconds: 900));
-        got = answers.any((f) => f.length >= 6 && f[1] == 0x78 && f[3] == 0x2F);
-      }
-      sub.cancel();
-      if (!got) throw Exception('устройство не отвечает на запрос каталога');
-    } else {
+    // Ждём ответ до двух «молчаний» (по BLE каталог фрагментируется на
+    // несколько notify). Порог 900 мс взят из эталона KLSH proj 2 (до 3×800 мс).
+    var got = false;
+    for (var a = 0; a < 2 && !got; a++) {
       await Future.delayed(const Duration(milliseconds: 900));
-      sub.cancel();
-      if (answers.isEmpty) throw Exception('устройство не отвечает на запрос каталога');
+      got = answers.any((f) => f.length >= 6 && f[1] == 0x78 && f[3] == 0x2F);
     }
+    sub.cancel();
+    if (!got) throw Exception('устройство не отвечает на запрос каталога');
     Uint8List? cat;
     int b3 = 0, b4 = 0;
     for (final f in answers) {
       // Только каталоговый кадр (оп 0x2F) даёт верный адрес; в ответе могут
       // идти и другие ff78 (ack/кадры с оп 0x11), их брать нельзя.
-      if (f.length >= 6 &&
-          f[1] == 0x78 &&
-          (bleMode ? f[3] == 0x2F : true)) {
+      if (f.length >= 6 && f[1] == 0x78 && f[3] == 0x2F) {
         b3 = f[4];
         b4 = f[5];
         cat = f;
@@ -257,13 +250,19 @@ Future<Uint8List?> readRecord(List<int> recId,
     for (var a = 0; a < attempts; a++) {
       final frame = buildReadRecord(_nextSeq(), recId, dst, src);
       final pkts = await xfer(frame, window: window);
+      // Диагностика чтения в лог «Отправить лог» (что реально пришло).
+      final t = transport;
+      if (t is UsbTransport) {
+        await t.dartLog('RD ${hex(recId)} attempt=$a pkts=${pkts.length} '
+            '${pkts.map((p) => 'len=${p.length}').join(',')}');
+      }
       for (final pkt in pkts) {
         if (pkt.length >= 12 && pkt[1] == 0x78 && _seqEq(pkt, 10, recId)) {
-          // РћРўР›РђР”РљРђ: диагностика BLE — что реально пришло (в лог/console)
           if (bleMode) {
-            print('RD ${hex(recId)} attempt=$a pkts=${pkts.length} '
-                '${pkts.map((p) => 'len=${p.length}').join(',')}');
             print('RD OK ${hex(recId)} len=${pkt.length} ${hex(pkt)}');
+          }
+          if (t is UsbTransport) {
+            await t.dartLog('RD OK ${hex(recId)} len=${pkt.length} ${hex(pkt)}');
           }
           return pkt;
         }
